@@ -226,8 +226,78 @@ TMR_No:
     ret
 Tetris_MoveRight ENDP
 
+ClearFullLines PROC
+    ret
+ClearFullLines ENDP
+
+; Fija los cuatro bloques, limpia líneas y crea la siguiente pieza.
+LockPiece PROC
+    push ebx
+    push esi
+    push edi
+    xor  ebx, ebx                 ; índice de celda de la matriz activa
+LP_Cell:
+    cmp  ebx, MATRIX_CELLS
+    jae  LP_Clear
+    cmp  BYTE PTR activeMatrix[ebx], 0
+    je   LP_Next
+    mov  eax, ebx
+    shr  eax, 2                   ; fila local
+    add  eax, pieceY
+    test eax, eax
+    js   LP_Next                  ; parte sobre el tablero al terminar
+    imul eax, BOARD_W
+    mov  edx, ebx
+    and  edx, 3                   ; columna local
+    add  edx, pieceX
+    add  eax, edx
+    mov  edx, pieceColor
+    mov  BYTE PTR boardData[eax], dl
+LP_Next:
+    inc  ebx
+    jmp  LP_Cell
+LP_Clear:
+    call ClearFullLines
+    call SpawnPiece
+    pop  edi
+    pop  esi
+    pop  ebx
+    ret
+LockPiece ENDP
+
+; Baja una fila si es posible. Si no, fija la pieza y genera otra.
+StepDown PROC
+    push ebp
+    mov  ebp, esp
+    push ebx
+    mov  eax, pieceY
+    inc  eax
+    push eax
+    push pieceX
+    call CanPlaceAt
+    add  esp, 8
+    test eax, eax
+    jz   SD_Lock
+    inc  pieceY
+    mov  eax, 1
+    jmp  SD_Done
+SD_Lock:
+    call LockPiece
+    xor  eax, eax
+SD_Done:
+    pop  ebx
+    pop  ebp
+    ret
+StepDown ENDP
+
+; int Tetris_SoftDrop(void): intenta bajar una celda; fija al encontrar obstáculo.
 Tetris_SoftDrop PROC
-    xor eax, eax
+    cmp  gameOverValue, 0
+    jne  TSD_No
+    call StepDown
+    ret
+TSD_No:
+    xor  eax, eax
     ret
 Tetris_SoftDrop ENDP
 
@@ -295,7 +365,12 @@ TR_Done:
     ret
 Tetris_RotateCW ENDP
 
+; void Tetris_Tick(void): un paso de gravedad si el juego sigue activo.
 Tetris_Tick PROC
+    cmp  gameOverValue, 0
+    jne  TT_Done
+    call StepDown
+TT_Done:
     ret
 Tetris_Tick ENDP
 
