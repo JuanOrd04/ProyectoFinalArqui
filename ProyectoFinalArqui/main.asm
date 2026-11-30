@@ -1,5 +1,6 @@
 ; Backend de Tetris para MASM x86 / Win32.
 ; ABI: Microsoft C (cdecl), argumentos en pila, resultado entero en EAX.
+; El frontend C++ solo usa las funciones publicadas al final de este archivo.
 
 .386
 .model flat, C
@@ -15,8 +16,8 @@ MATRIX_CELLS  EQU 16
 ; Tablero fijo: 0 = vacío; 1..7 = color/tipo de tetrominó.
 boardData       BYTE BOARD_CELLS DUP(0)
 activeMatrix    BYTE MATRIX_CELLS DUP(0)
-matrixBackup    BYTE MATRIX_CELLS DUP(0)
-matrixRotated   BYTE MATRIX_CELLS DUP(0)
+matrixBackup   BYTE MATRIX_CELLS DUP(0)
+matrixRotated  BYTE MATRIX_CELLS DUP(0)
 pieceX          SDWORD 3
 pieceY          SDWORD 0
 pieceColor      DWORD 0
@@ -24,6 +25,13 @@ nextPieceIndex  DWORD 0
 scoreValue      DWORD 0
 gameOverValue   DWORD 0
 rngState        DWORD 1
+candidateX      SDWORD 0
+candidateY      SDWORD 0
+rowIndex        DWORD 0
+columnIndex     DWORD 0
+lineIndex       DWORD 0
+sourceRow       DWORD 0
+destRow         DWORD 0
 
 ; Siete matrices 4x4. Cada celda se guarda por filas como byte 0/1.
 shapeI       BYTE 0,0,0,0, 1,1,1,1, 0,0,0,0, 0,0,0,0
@@ -159,7 +167,130 @@ SP_Done:
     ret
 SpawnPiece ENDP
 
-; Inicializa el tablero a cero y configura el estado inicial.
+; Borra una línea y desplaza todas las filas superiores una posición abajo.
+ClearFullLines PROC
+    push ebx
+    push esi
+    push edi
+    cld                           ; REP MOVSB siempre avanza hacia filas inferiores
+    mov  lineIndex, BOARD_H-1
+CFL_CheckRow:
+    cmp  lineIndex, 0
+    jl   CFL_Done
+    mov  eax, lineIndex
+    imul eax, BOARD_W
+    mov  esi, eax
+    xor  ebx, ebx
+CFL_CheckCell:
+    cmp  ebx, BOARD_W
+    jae  CFL_Full
+    cmp  BYTE PTR boardData[esi+ebx], 0
+    je   CFL_NotFull
+    inc  ebx
+    jmp  CFL_CheckCell
+CFL_Full:
+    ; Copia cada fila superior una posición hacia abajo, de abajo arriba.
+    mov  eax, lineIndex
+    mov  sourceRow, eax
+CFL_ShiftRows:
+    cmp  sourceRow, 0
+    jle  CFL_ClearTop
+    mov  eax, sourceRow
+    dec  eax
+    imul eax, BOARD_W
+    lea  esi, boardData[eax]       ; REP MOVSB necesita direcciones, no índices
+    mov  eax, sourceRow
+    imul eax, BOARD_W
+    lea  edi, boardData[eax]
+    mov  ecx, BOARD_W
+    rep  movsb
+    dec  sourceRow
+    jmp  CFL_ShiftRows
+CFL_ClearTop:
+    mov  BYTE PTR boardData, 0
+    mov  BYTE PTR boardData+1, 0
+    mov  BYTE PTR boardData+2, 0
+    mov  BYTE PTR boardData+3, 0
+    mov  BYTE PTR boardData+4, 0
+    mov  BYTE PTR boardData+5, 0
+    mov  BYTE PTR boardData+6, 0
+    mov  BYTE PTR boardData+7, 0
+    mov  BYTE PTR boardData+8, 0
+    mov  BYTE PTR boardData+9, 0
+    add  scoreValue, 100
+    ; La fila que acaba de caer puede contener otra línea completa.
+    jmp  CFL_CheckRow
+CFL_NotFull:
+    dec  lineIndex
+    jmp  CFL_CheckRow
+CFL_Done:
+    pop  edi
+    pop  esi
+    pop  ebx
+    ret
+ClearFullLines ENDP
+
+; Fija los cuatro bloques, limpia líneas y crea la siguiente pieza.
+LockPiece PROC
+    push ebx
+    push esi
+    push edi
+    xor  ebx, ebx                 ; índice de celda de la matriz activa
+LP_Cell:
+    cmp  ebx, MATRIX_CELLS
+    jae  LP_Clear
+    cmp  BYTE PTR activeMatrix[ebx], 0
+    je   LP_Next
+    mov  eax, ebx
+    shr  eax, 2                   ; fila local
+    add  eax, pieceY
+    test eax, eax
+    js   LP_Next                  ; parte sobre el tablero al terminar
+    imul eax, BOARD_W
+    mov  edx, ebx
+    and  edx, 3                   ; columna local
+    add  edx, pieceX
+    add  eax, edx
+    mov  edx, pieceColor
+    mov  BYTE PTR boardData[eax], dl
+LP_Next:
+    inc  ebx
+    jmp  LP_Cell
+LP_Clear:
+    call ClearFullLines
+    call SpawnPiece
+    pop  edi
+    pop  esi
+    pop  ebx
+    ret
+LockPiece ENDP
+
+; Baja una fila si es posible. Si no, fija la pieza y genera otra.
+StepDown PROC
+    push ebp
+    mov  ebp, esp
+    push ebx
+    mov  eax, pieceY
+    inc  eax
+    push eax
+    push pieceX
+    call CanPlaceAt
+    add  esp, 8
+    test eax, eax
+    jz   SD_Lock
+    inc  pieceY
+    mov  eax, 1
+    jmp  SD_Done
+SD_Lock:
+    call LockPiece
+    xor  eax, eax
+SD_Done:
+    pop  ebx
+    pop  ebp
+    ret
+StepDown ENDP
+
+; void Tetris_Init(uint32_t seed)
 Tetris_Init PROC
     push ebp
     mov  ebp, esp
@@ -225,70 +356,6 @@ TMR_No:
     xor  eax, eax
     ret
 Tetris_MoveRight ENDP
-
-ClearFullLines PROC
-    ret
-ClearFullLines ENDP
-
-; Fija los cuatro bloques, limpia líneas y crea la siguiente pieza.
-LockPiece PROC
-    push ebx
-    push esi
-    push edi
-    xor  ebx, ebx                 ; índice de celda de la matriz activa
-LP_Cell:
-    cmp  ebx, MATRIX_CELLS
-    jae  LP_Clear
-    cmp  BYTE PTR activeMatrix[ebx], 0
-    je   LP_Next
-    mov  eax, ebx
-    shr  eax, 2                   ; fila local
-    add  eax, pieceY
-    test eax, eax
-    js   LP_Next                  ; parte sobre el tablero al terminar
-    imul eax, BOARD_W
-    mov  edx, ebx
-    and  edx, 3                   ; columna local
-    add  edx, pieceX
-    add  eax, edx
-    mov  edx, pieceColor
-    mov  BYTE PTR boardData[eax], dl
-LP_Next:
-    inc  ebx
-    jmp  LP_Cell
-LP_Clear:
-    call ClearFullLines
-    call SpawnPiece
-    pop  edi
-    pop  esi
-    pop  ebx
-    ret
-LockPiece ENDP
-
-; Baja una fila si es posible. Si no, fija la pieza y genera otra.
-StepDown PROC
-    push ebp
-    mov  ebp, esp
-    push ebx
-    mov  eax, pieceY
-    inc  eax
-    push eax
-    push pieceX
-    call CanPlaceAt
-    add  esp, 8
-    test eax, eax
-    jz   SD_Lock
-    inc  pieceY
-    mov  eax, 1
-    jmp  SD_Done
-SD_Lock:
-    call LockPiece
-    xor  eax, eax
-SD_Done:
-    pop  ebx
-    pop  ebp
-    ret
-StepDown ENDP
 
 ; int Tetris_SoftDrop(void): intenta bajar una celda; fija al encontrar obstáculo.
 Tetris_SoftDrop PROC
@@ -374,21 +441,102 @@ TT_Done:
     ret
 Tetris_Tick ENDP
 
+; void Tetris_CopyBoard(uint8_t* out200): copia tablero fijo + pieza activa.
 Tetris_CopyBoard PROC
+    push ebp
+    mov  ebp, esp
+    push ebx
+    push esi
+    push edi
+    mov  edi, DWORD PTR [ebp+8]
+    test edi, edi
+    jz   TCB_Done
+    mov  esi, OFFSET boardData
+    mov  ecx, BOARD_CELLS
+    cld
+    rep  movsb
+    xor  ebx, ebx
+TCB_Cell:
+    cmp  ebx, MATRIX_CELLS
+    jae  TCB_Done
+    cmp  BYTE PTR activeMatrix[ebx], 0
+    je   TCB_Next
+    mov  eax, ebx
+    shr  eax, 2
+    add  eax, pieceY
+    test eax, eax
+    js   TCB_Next
+    cmp  eax, BOARD_H
+    jae  TCB_Next
+    imul eax, BOARD_W
+    mov  edx, ebx
+    and  edx, 3
+    add  edx, pieceX
+    cmp  edx, 0
+    jl   TCB_Next
+    cmp  edx, BOARD_W
+    jae  TCB_Next
+    add  eax, edx
+    mov  ecx, DWORD PTR [ebp+8]
+    mov  edx, pieceColor
+    mov  BYTE PTR [ecx+eax], dl
+TCB_Next:
+    inc  ebx
+    jmp  TCB_Cell
+TCB_Done:
+    pop  edi
+    pop  esi
+    pop  ebx
+    pop  ebp
     ret
 Tetris_CopyBoard ENDP
 
+; void Tetris_CopyNextPiece(uint8_t* out16): copia la próxima forma como
+; matriz 4x4; los bloques llevan el color 1..7 y las celdas vacías valen 0.
 Tetris_CopyNextPiece PROC
+    push ebp
+    mov  ebp, esp
+    push ebx
+    push esi
+    push edi
+    mov  edi, DWORD PTR [ebp+8]
+    test edi, edi
+    jz   TCNP_Done
+    mov  edx, nextPieceIndex
+    shl  edx, 2
+    mov  esi, DWORD PTR shapePointers[edx]
+    mov  edx, nextPieceIndex
+    inc  edx                       ; valor de color para celdas ocupadas
+    xor  ebx, ebx
+TCNP_Cell:
+    cmp  ebx, MATRIX_CELLS
+    jae  TCNP_Done
+    cmp  BYTE PTR [esi+ebx], 0
+    je   TCNP_Empty
+    mov  BYTE PTR [edi+ebx], dl
+    jmp  TCNP_Next
+TCNP_Empty:
+    mov  BYTE PTR [edi+ebx], 0
+TCNP_Next:
+    inc  ebx
+    jmp  TCNP_Cell
+TCNP_Done:
+    pop  edi
+    pop  esi
+    pop  ebx
+    pop  ebp
     ret
 Tetris_CopyNextPiece ENDP
 
+; int Tetris_GetScore(void)
 Tetris_GetScore PROC
-    mov eax, scoreValue
+    mov  eax, scoreValue
     ret
 Tetris_GetScore ENDP
 
+; int Tetris_IsGameOver(void)
 Tetris_IsGameOver PROC
-    mov eax, gameOverValue
+    mov  eax, gameOverValue
     ret
 Tetris_IsGameOver ENDP
 
