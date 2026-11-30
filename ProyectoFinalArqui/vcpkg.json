@@ -1,0 +1,11 @@
+{
+  "name": "proyecto-final-arqui-tetris",
+  "version-string": "1.0.0",
+  "builtin-baseline": "da6b979efe7b2791b824237e4296dad7fdf08965",
+  "dependencies": [
+    {
+      "name": "raylib",
+      "default-features": false
+    }
+  ]
+}
