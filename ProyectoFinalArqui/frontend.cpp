@@ -16,11 +16,13 @@ constexpr float kSoftDropPeriod = 0.06f;
 constexpr int kWindowWidth = 640;
 constexpr int kWindowHeight = 620;
 constexpr int kHistoryCapacity = 10;
-constexpr int kMenuButtonX = 150;
-constexpr int kMenuButtonY = 215;
-constexpr int kMenuButtonW = 340;
-constexpr int kMenuButtonH = 66;
-constexpr int kMenuButtonGap = 12;
+constexpr int kMenuBlockSize = 56;
+constexpr int kMenuBlocksCount = 6;
+constexpr int kMenuButtonW = kMenuBlocksCount * kMenuBlockSize; // 336
+constexpr int kMenuButtonH = kMenuBlockSize;                   // 56
+constexpr int kMenuButtonX = (kWindowWidth - kMenuButtonW) / 2; // 152
+constexpr int kMenuButtonY = 195;
+constexpr int kMenuButtonGap = 16;
 
 enum class Screen { Menu, Playing, History, Credits };
 
@@ -44,6 +46,7 @@ constexpr std::array<Color, 4> kMenuAccents{{
 }};
 
 Texture2D gBlockTiles{};
+Texture2D gTetrisLogo{};
 Font gTetrisFont{};
 
 void DrawLabel(const char* text, float x, float y, float size, Color color) {
@@ -117,25 +120,31 @@ void DrawPanel(int score,
                const std::array<std::uint8_t, 16>& nextPiece,
                bool gameOver) {
     const int panelX = 352;
-    DrawLabel("TETRIS", static_cast<float>(panelX), 78.0f, 34.0f, RAYWHITE);
-    DrawLabel("ARQUITECTURA", static_cast<float>(panelX + 2), 116.0f, 16.0f,
-              Color{139, 157, 183, 255});
-    DrawRectangle(panelX, 166, 224, 2, Color{49, 61, 82, 255});
+    if (gTetrisLogo.id != 0) {
+        const float logoW = 180.0f;
+        const float logoH = logoW * (static_cast<float>(gTetrisLogo.height) / static_cast<float>(gTetrisLogo.width));
+        const Rectangle source{0.0f, 0.0f, static_cast<float>(gTetrisLogo.width), static_cast<float>(gTetrisLogo.height)};
+        const Rectangle dest{static_cast<float>(panelX + (224 - logoW) / 2.0f), 76.0f, logoW, logoH};
+        DrawTexturePro(gTetrisLogo, source, dest, Vector2{0.0f, 0.0f}, 0.0f, WHITE);
+    } else {
+        DrawLabel("TETRIS", static_cast<float>(panelX), 78.0f, 34.0f, RAYWHITE);
+    }
+    DrawRectangle(panelX, 150, 224, 2, Color{49, 61, 82, 255});
 
-    DrawLabel("PUNTAJE ACTUAL", static_cast<float>(panelX), 190.0f, 18.0f,
+    DrawLabel("PUNTAJE ACTUAL", static_cast<float>(panelX), 176.0f, 18.0f,
               Color{139, 157, 183, 255});
-    DrawLabel(TextFormat("%06i", score), static_cast<float>(panelX), 218.0f,
+    DrawLabel(TextFormat("%06i", score), static_cast<float>(panelX), 204.0f,
               34.0f, RAYWHITE);
 
-    DrawLabel("SIGUIENTE", static_cast<float>(panelX), 274.0f, 18.0f,
+    DrawLabel("SIGUIENTE", static_cast<float>(panelX), 262.0f, 18.0f,
               Color{139, 157, 183, 255});
-    DrawRectangle(panelX - 2, 302, 96, 96, Color{12, 16, 25, 255});
+    DrawRectangle(panelX - 2, 290, 96, 96, Color{12, 16, 25, 255});
     constexpr int previewCell = 22;
     for (int row = 0; row < 4; ++row) {
         for (int column = 0; column < 4; ++column) {
             const std::uint8_t type = nextPiece[row * 4 + column];
             const int x = panelX + column * previewCell;
-            const int y = 304 + row * previewCell;
+            const int y = 292 + row * previewCell;
             DrawBlock(type, x + 1, y + 1, previewCell - 2);
         }
     }
@@ -163,75 +172,82 @@ void DrawPanel(int score,
 }
 
 void DrawMenu(int selected) {
-    DrawCenteredLabel("TETRIS", kWindowWidth / 2.0f, 77.0f, 64.0f, RAYWHITE);
-    DrawCenteredLabel("PROYECTO FINAL  |  MASM x86", kWindowWidth / 2.0f,
-                      150.0f, 18.0f, Color{139, 157, 183, 255});
+    if (gTetrisLogo.id != 0) {
+        const float logoW = 340.0f;
+        const float logoH = logoW * (static_cast<float>(gTetrisLogo.height) / static_cast<float>(gTetrisLogo.width));
+        const float logoX = (kWindowWidth - logoW) / 2.0f;
+        const float logoY = 40.0f;
+        const Rectangle source{0.0f, 0.0f, static_cast<float>(gTetrisLogo.width), static_cast<float>(gTetrisLogo.height)};
+        const Rectangle dest{logoX, logoY, logoW, logoH};
+        DrawTexturePro(gTetrisLogo, source, dest, Vector2{0.0f, 0.0f}, 0.0f, WHITE);
+    } else {
+        DrawCenteredLabel("TETRIS", kWindowWidth / 2.0f, 77.0f, 64.0f, RAYWHITE);
+    }
 
     constexpr const char* labels[] = {"JUGAR", "HISTORIAL", "CREDITOS", "SALIR"};
     const Vector2 mouse = GetMousePosition();
 
     for (int i = 0; i < 4; ++i) {
+        const int buttonY = kMenuButtonY + i * (kMenuButtonH + kMenuButtonGap);
         const Rectangle button{
             static_cast<float>(kMenuButtonX),
-            static_cast<float>(kMenuButtonY + i * (kMenuButtonH + kMenuButtonGap)),
+            static_cast<float>(buttonY),
             static_cast<float>(kMenuButtonW),
             static_cast<float>(kMenuButtonH)};
         const bool hovered = CheckCollisionPointRec(mouse, button);
         const bool active = hovered || selected == i;
-        DrawRectangleRec(button, active ? Color{35, 43, 61, 255}
-                                        : Color{24, 30, 43, 255});
-        DrawRectangleLinesEx(button, active ? 3.0f : 1.0f,
-                             active ? kMenuAccents[i] : Color{49, 61, 82, 255});
 
-        constexpr int iconSize = 18;
-        int cells[4][2]{};
-        int maxX = 0;
-        int maxY = 0;
-        switch (i) {
-        case 0: // T
-            cells[0][0] = 0; cells[0][1] = 0;
-            cells[1][0] = 1; cells[1][1] = 0;
-            cells[2][0] = 2; cells[2][1] = 0;
-            cells[3][0] = 1; cells[3][1] = 1;
-            maxX = 3; maxY = 2;
-            break;
-        case 1: // O
-            cells[0][0] = 0; cells[0][1] = 0;
-            cells[1][0] = 1; cells[1][1] = 0;
-            cells[2][0] = 0; cells[2][1] = 1;
-            cells[3][0] = 1; cells[3][1] = 1;
-            maxX = 2; maxY = 2;
-            break;
-        case 2: // L
-            cells[0][0] = 0; cells[0][1] = 0;
-            cells[1][0] = 0; cells[1][1] = 1;
-            cells[2][0] = 0; cells[2][1] = 2;
-            cells[3][0] = 1; cells[3][1] = 2;
-            maxX = 2; maxY = 3;
-            break;
-        default: // I
-            cells[0][0] = 0; cells[0][1] = 0;
-            cells[1][0] = 1; cells[1][1] = 0;
-            cells[2][0] = 2; cells[2][1] = 0;
-            cells[3][0] = 3; cells[3][1] = 0;
-            maxX = 4; maxY = 1;
-            break;
+        // Cada botón es una pieza horizontal completa compuesta de bloques de Tetris
+        for (int b = 0; b < kMenuBlocksCount; ++b) {
+            const int blockX = kMenuButtonX + b * kMenuBlockSize;
+            const Color blockTint = active ? WHITE : Fade(WHITE, 0.75f);
+            DrawBlock(1, blockX, buttonY, kMenuBlockSize, kMenuSpriteRows[i], blockTint);
         }
-        const int iconWidth = maxX * iconSize;
-        const int iconHeight = maxY * iconSize;
-        const int iconX = kMenuButtonX + (112 - iconWidth) / 2;
-        const int iconY = static_cast<int>(button.y) + (kMenuButtonH - iconHeight) / 2;
-        for (const auto& cell : cells) {
-            DrawBlock(1, iconX + cell[0] * iconSize,
-                      iconY + cell[1] * iconSize, iconSize,
-                      kMenuSpriteRows[i], kMenuAccents[i]);
+
+        // Borde exterior y efecto brillante cuando está activo
+        if (active) {
+            DrawRectangleLinesEx(
+                Rectangle{static_cast<float>(kMenuButtonX - 3), static_cast<float>(buttonY - 3),
+                          static_cast<float>(kMenuButtonW + 6), static_cast<float>(kMenuButtonH + 6)},
+                3.0f, WHITE);
+            DrawRectangleLinesEx(button, 2.0f, kMenuAccents[i]);
+
+            // Flechas indicadoras en los extremos
+            const float arrowCenterY = buttonY + kMenuButtonH / 2.0f;
+            DrawTriangle(Vector2{static_cast<float>(kMenuButtonX - 20), arrowCenterY - 8.0f},
+                         Vector2{static_cast<float>(kMenuButtonX - 20), arrowCenterY + 8.0f},
+                         Vector2{static_cast<float>(kMenuButtonX - 9), arrowCenterY},
+                         kMenuAccents[i]);
+            DrawTriangle(Vector2{static_cast<float>(kMenuButtonX + kMenuButtonW + 20), arrowCenterY - 8.0f},
+                         Vector2{static_cast<float>(kMenuButtonX + kMenuButtonW + 9), arrowCenterY},
+                         Vector2{static_cast<float>(kMenuButtonX + kMenuButtonW + 20), arrowCenterY + 8.0f},
+                         kMenuAccents[i]);
+        } else {
+            DrawRectangle(kMenuButtonX, buttonY, kMenuButtonW, kMenuButtonH, Fade(BLACK, 0.22f));
+            DrawRectangleLinesEx(button, 2.0f, Color{15, 20, 30, 255});
         }
-        DrawLabel(labels[i], static_cast<float>(kMenuButtonX + 132),
-                  button.y + 19.0f, 25.0f, RAYWHITE);
+
+        // Placa semi-transparente centrada para legibilidad del texto
+        const Vector2 textSize = MeasureLabel(labels[i], 25.0f);
+        const Rectangle badgeRect{
+            kMenuButtonX + (kMenuButtonW - textSize.x) / 2.0f - 18.0f,
+            buttonY + (kMenuButtonH - textSize.y) / 2.0f - 4.0f,
+            textSize.x + 36.0f,
+            textSize.y + 8.0f
+        };
+        DrawRectangleRec(badgeRect, Fade(Color{12, 16, 25, 255}, active ? 0.75f : 0.85f));
+        DrawRectangleLinesEx(badgeRect, active ? 2.0f : 1.0f,
+                             active ? kMenuAccents[i] : Color{50, 62, 84, 255});
+
+        // Texto centrado dentro de la pieza horizontal
+        const float textX = kMenuButtonX + (kMenuButtonW - textSize.x) / 2.0f;
+        const float textY = buttonY + (kMenuButtonH - textSize.y) / 2.0f;
+        DrawLabel(labels[i], textX + 2.0f, textY + 2.0f, 25.0f, Fade(BLACK, 0.9f));
+        DrawLabel(labels[i], textX, textY, 25.0f, active ? RAYWHITE : Color{225, 235, 245, 255});
     }
 
     DrawCenteredLabel("Flechas para elegir  |  ENTER para confirmar",
-                      kWindowWidth / 2.0f, 544.0f, 17.0f,
+                      kWindowWidth / 2.0f, 542.0f, 17.0f,
                       Color{139, 157, 183, 255});
 }
 
@@ -262,24 +278,26 @@ void DrawHistory(const std::array<int, kHistoryCapacity>& scores, int count) {
 
 void DrawCredits() {
     DrawCenteredLabel("CREDITOS", 320.0f, 77.0f, 42.0f, RAYWHITE);
-    DrawCenteredLabel("TETRIS - PROYECTO FINAL", 320.0f, 178.0f, 23.0f, RAYWHITE);
-    DrawCenteredLabel("Arquitectura y Organizacion de Computadoras", 320.0f,
-                      229.0f, 18.0f, Color{139, 157, 183, 255});
+    DrawCenteredLabel("TETRIS", 320.0f, 180.0f, 28.0f, RAYWHITE);
     DrawCenteredLabel("Logica del juego: Ensamblador MASM x86", 320.0f,
-                      285.0f, 18.0f, RAYWHITE);
-    DrawCenteredLabel("Interfaz: C++ y Raylib", 320.0f, 322.0f, 18.0f, RAYWHITE);
+                      260.0f, 19.0f, RAYWHITE);
+    DrawCenteredLabel("Interfaz grafica: C++ y Raylib", 320.0f, 305.0f, 19.0f, RAYWHITE);
     DrawBackButton();
 }
 }
 
 int main() {
-    InitWindow(kWindowWidth, kWindowHeight, "Tetris - Backend MASM x86");
+    InitWindow(kWindowWidth, kWindowHeight, "Tetris");
     SetExitKey(KEY_NULL); // Escape vuelve al menu dentro de la aplicacion.
     SetTargetFPS(60);
 
     gBlockTiles = LoadTexture("assets/block_tiles.png");
     if (gBlockTiles.id != 0) {
         SetTextureFilter(gBlockTiles, TEXTURE_FILTER_POINT);
+    }
+    gTetrisLogo = LoadTexture("assets/tetris_logo.png");
+    if (gTetrisLogo.id != 0) {
+        SetTextureFilter(gTetrisLogo, TEXTURE_FILTER_BILINEAR);
     }
     gTetrisFont = LoadFontEx("assets/Tetris.ttf", 48, nullptr, 0);
     if (gTetrisFont.texture.id != 0) {
@@ -337,6 +355,7 @@ int main() {
                     screen = Screen::Credits;
                 } else {
                     if (gBlockTiles.id != 0) UnloadTexture(gBlockTiles);
+                    if (gTetrisLogo.id != 0) UnloadTexture(gTetrisLogo);
                     if (gTetrisFont.texture.id != 0) UnloadFont(gTetrisFont);
                     CloseWindow();
                     return 0;
@@ -380,8 +399,6 @@ int main() {
                 gameRecorded = false;
                 fallTimer = 0.0f;
                 softDropTimer = 0.0f;
-            } else if (gameOver && IsKeyPressed(KEY_ESCAPE)) {
-                screen = Screen::Menu;
             } else if (!gameOver) {
                 if (IsKeyPressed(KEY_ESCAPE)) {
                     screen = Screen::Menu;
@@ -410,17 +427,14 @@ int main() {
 
             Tetris_CopyBoard(board.data());
             Tetris_CopyNextPiece(nextPiece.data());
-            DrawLabel("PROYECTO FINAL", static_cast<float>(kBoardLeft), 28.0f,
-                      18.0f, Color{139, 157, 183, 255});
             DrawBoard(board);
             DrawPanel(Tetris_GetScore(), nextPiece, Tetris_IsGameOver() != 0);
-            DrawLabel("Logica y tablero ejecutados en MASM", 48.0f, 602.0f,
-                      14.0f, Color{139, 157, 183, 255});
         }
         EndDrawing();
     }
 
     if (gBlockTiles.id != 0) UnloadTexture(gBlockTiles);
+    if (gTetrisLogo.id != 0) UnloadTexture(gTetrisLogo);
     if (gTetrisFont.texture.id != 0) UnloadFont(gTetrisFont);
     CloseWindow();
     return 0;
