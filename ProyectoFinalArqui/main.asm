@@ -49,6 +49,72 @@ PUBLIC Tetris_CopyNextPiece
 PUBLIC Tetris_GetScore
 PUBLIC Tetris_IsGameOver
 
+; Comprueba la pieza activa en la posición [x,y] recibida por la pila.
+; Retorna EAX=1 si cabe; EAX=0 si toca un borde o una celda fija.
+CanPlaceAt PROC
+    push ebp
+    mov  ebp, esp
+    push ebx
+    push esi
+    push edi
+
+    mov  esi, OFFSET activeMatrix
+    xor  ebx, ebx                 ; índice de fila de la matriz
+CPA_Row:
+    cmp  ebx, 4
+    jae  CPA_Yes
+    xor  edi, edi                 ; índice de columna
+CPA_Column:
+    cmp  edi, 4
+    jae  CPA_NextRow
+    mov  eax, ebx
+    shl  eax, 2
+    add  eax, edi
+    cmp  BYTE PTR [esi+eax], 0
+    je   CPA_NextColumn
+
+    ; X del bloque: posición candidata + columna.
+    mov  eax, DWORD PTR [ebp+8]
+    add  eax, edi
+    test eax, eax
+    js   CPA_No
+    cmp  eax, BOARD_W
+    jae  CPA_No
+    mov  edx, eax                 ; conservar x de tablero en EDX
+
+    ; Y del bloque: puede estar sobre el borde superior al rotar,
+    ; pero nunca debajo del tablero.
+    mov  eax, DWORD PTR [ebp+12]
+    add  eax, ebx
+    cmp  eax, BOARD_H
+    jae  CPA_No
+    test eax, eax
+    js   CPA_NextColumn
+
+    imul eax, BOARD_W
+    add  eax, edx
+    cmp  BYTE PTR boardData[eax], 0
+    jne  CPA_No
+
+CPA_NextColumn:
+    inc  edi
+    jmp  CPA_Column
+CPA_NextRow:
+    inc  ebx
+    jmp  CPA_Row
+CPA_Yes:
+    mov  eax, 1
+    jmp  CPA_Done
+CPA_No:
+    xor  eax, eax
+CPA_Done:
+    pop  edi
+    pop  esi
+    pop  ebx
+    pop  ebp
+    ret
+CanPlaceAt ENDP
+
 ; Inicializa el tablero a cero y configura el estado inicial.
 Tetris_Init PROC
     push ebp
@@ -74,13 +140,43 @@ TI_SeedReady:
     ret
 Tetris_Init ENDP
 
+; int Tetris_MoveLeft(void): 1 si se movió, 0 si la colisión lo impidió.
 Tetris_MoveLeft PROC
-    xor eax, eax
+    cmp  gameOverValue, 0
+    jne  TML_No
+    mov  eax, pieceX
+    dec  eax
+    push pieceY
+    push eax
+    call CanPlaceAt
+    add  esp, 8
+    test eax, eax
+    jz   TML_No
+    dec  pieceX
+    mov  eax, 1
+    ret
+TML_No:
+    xor  eax, eax
     ret
 Tetris_MoveLeft ENDP
 
+; int Tetris_MoveRight(void)
 Tetris_MoveRight PROC
-    xor eax, eax
+    cmp  gameOverValue, 0
+    jne  TMR_No
+    mov  eax, pieceX
+    inc  eax
+    push pieceY
+    push eax
+    call CanPlaceAt
+    add  esp, 8
+    test eax, eax
+    jz   TMR_No
+    inc  pieceX
+    mov  eax, 1
+    ret
+TMR_No:
+    xor  eax, eax
     ret
 Tetris_MoveRight ENDP
 
