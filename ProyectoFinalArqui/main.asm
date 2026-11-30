@@ -115,6 +115,50 @@ CPA_Done:
     ret
 CanPlaceAt ENDP
 
+; Avanza el LCG y escoge la siguiente forma (índice de 0 a 6).
+RollNextPiece PROC
+    mov  eax, rngState
+    imul eax, eax, 1664525
+    add  eax, 1013904223
+    mov  rngState, eax
+    xor  edx, edx
+    mov  ecx, 7
+    div  ecx
+    mov  nextPieceIndex, edx
+    ret
+RollNextPiece ENDP
+
+; Convierte la forma prevista en pieza activa, comprueba su aparición y
+; calcula la forma que aparecerá después para que el frontend la dibuje.
+SpawnPiece PROC
+    push ebx
+    push esi
+    push edi
+    mov  edx, nextPieceIndex
+    mov  pieceColor, edx
+    inc  pieceColor                ; color 1..7
+    shl  edx, 2                   ; cada entrada de la tabla ocupa un DWORD
+    mov  esi, DWORD PTR shapePointers[edx]
+    mov  edi, OFFSET activeMatrix
+    mov  ecx, MATRIX_CELLS
+    rep  movsb
+    mov  pieceX, 3
+    mov  pieceY, 0
+    push 0
+    push 3
+    call CanPlaceAt
+    add  esp, 8
+    test eax, eax
+    jnz  SP_Done
+    mov  gameOverValue, 1
+SP_Done:
+    call RollNextPiece
+    pop  edi
+    pop  esi
+    pop  ebx
+    ret
+SpawnPiece ENDP
+
 ; Inicializa el tablero a cero y configura el estado inicial.
 Tetris_Init PROC
     push ebp
@@ -134,6 +178,8 @@ Tetris_Init PROC
     mov  eax, 1
 TI_SeedReady:
     mov  rngState, eax
+    call RollNextPiece
+    call SpawnPiece
     pop  edi
     pop  ecx
     pop  ebp
@@ -185,8 +231,67 @@ Tetris_SoftDrop PROC
     ret
 Tetris_SoftDrop ENDP
 
+; int Tetris_RotateCW(void): rota la matriz 4x4 y revierte si colisiona.
 Tetris_RotateCW PROC
-    xor eax, eax
+    push ebx
+    push esi
+    push edi
+    cmp  gameOverValue, 0
+    jne  TR_NoMove
+    mov  esi, OFFSET activeMatrix
+    mov  edi, OFFSET matrixBackup
+    mov  ecx, MATRIX_CELLS
+    cld
+    rep  movsb                    ; respalda la matriz para poder revertir
+    xor  ebx, ebx                 ; r = 0
+TR_Row:
+    cmp  ebx, 4
+    jae  TR_Test
+    xor  esi, esi                 ; c = 0
+TR_Column:
+    cmp  esi, 4
+    jae  TR_NextRow
+    ; rotada[r,c] = original[3-c,r] (giro horario).
+    mov  eax, 3
+    sub  eax, esi
+    shl  eax, 2
+    add  eax, ebx
+    mov  al, BYTE PTR matrixBackup[eax]
+    mov  edx, ebx
+    shl  edx, 2
+    add  edx, esi
+    mov  BYTE PTR matrixRotated[edx], al
+    inc  esi
+    jmp  TR_Column
+TR_NextRow:
+    inc  ebx
+    jmp  TR_Row
+TR_Test:
+    mov  esi, OFFSET matrixRotated
+    mov  edi, OFFSET activeMatrix
+    mov  ecx, MATRIX_CELLS
+    rep  movsb
+    push pieceY
+    push pieceX
+    call CanPlaceAt
+    add  esp, 8
+    test eax, eax
+    jnz  TR_Yes
+    mov  esi, OFFSET matrixBackup
+    mov  edi, OFFSET activeMatrix
+    mov  ecx, MATRIX_CELLS
+    rep  movsb                    ; conserva la orientación previa
+    xor  eax, eax
+    jmp  TR_Done
+TR_Yes:
+    mov  eax, 1
+    jmp  TR_Done
+TR_NoMove:
+    xor  eax, eax
+TR_Done:
+    pop  edi
+    pop  esi
+    pop  ebx
     ret
 Tetris_RotateCW ENDP
 
