@@ -1,7 +1,3 @@
-; Backend de Tetris para MASM x86 / Win32.
-; ABI: Microsoft C (cdecl), argumentos en pila, resultado entero en EAX.
-; El frontend C++ solo usa las funciones publicadas al final de este archivo.
-
 .386
 .model flat, C
 option casemap:none
