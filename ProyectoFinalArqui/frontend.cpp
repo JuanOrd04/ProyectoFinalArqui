@@ -296,28 +296,13 @@ namespace
                 DrawRectangleLinesEx(button, 2.0f, Color{ 15, 20, 30, 255 });
             }
 
-            // Placa semi-transparente centrada para legibilidad del texto
             const Vector2 textSize = MeasureLabel(labels[i], 25.0f);
-            const Rectangle badgeRect
-            {
-                kMenuButtonX + (kMenuButtonW - textSize.x) / 2.0f - 18.0f,
-                buttonY + (kMenuButtonH - textSize.y) / 2.0f - 4.0f,
-                textSize.x + 36.0f,
-                textSize.y + 8.0f
-            };
-            DrawRectangleRec(badgeRect, Fade(Color{ 12, 16, 25, 255 }, active ? 0.75f : 0.85f));
-            DrawRectangleLinesEx
-            (
-                badgeRect,
-                active ? 2.0f : 1.0f,
-                active ? kMenuAccents[i] : Color{ 50, 62, 84, 255 }
-            );
 
             // Texto centrado dentro de la pieza horizontal
             const float textX = kMenuButtonX + (kMenuButtonW - textSize.x) / 2.0f;
             const float textY = buttonY + (kMenuButtonH - textSize.y) / 2.0f;
             DrawLabel(labels[i], textX + 2.0f, textY + 2.0f, 25.0f, Fade(BLACK, 0.9f));
-            DrawLabel(labels[i], textX, textY, 25.0f, active ? RAYWHITE : Color{ 225, 235, 245, 255 });
+            DrawLabel(labels[i], textX, textY, 25.0f, WHITE);
         }
 
         DrawCenteredLabel
@@ -374,10 +359,11 @@ namespace
     void DrawCredits()
     {
         DrawCenteredLabel("CREDITOS", 320.0f, 77.0f, 42.0f, RAYWHITE);
-        DrawCenteredLabel("TETRIS", 320.0f, 180.0f, 28.0f, RAYWHITE);
-        DrawCenteredLabel("Logica del juego: Ensamblador MASM x86", 320.0f,
-            260.0f, 19.0f, RAYWHITE);
-        DrawCenteredLabel("Interfaz grafica: C++ y Raylib", 320.0f, 305.0f, 19.0f, RAYWHITE);
+        DrawCenteredLabel("CREADORES", 320.0f, 175.0f, 24.0f, Color{ 139, 157, 183, 255 });
+        DrawCenteredLabel("Juan Roberto Ordu\xC3\xB1" "a Lopez", 320.0f, 235.0f, 22.0f, RAYWHITE);
+        DrawCenteredLabel("1199020", 320.0f, 267.0f, 20.0f, Color{ 91, 205, 220, 255 });
+        DrawCenteredLabel("Esteban Reveles Valenzuela", 320.0f, 325.0f, 22.0f, RAYWHITE);
+        DrawCenteredLabel("2105341", 320.0f, 357.0f, 20.0f, Color{ 91, 205, 220, 255 });
         DrawBackButton();
     }
 }
@@ -405,7 +391,12 @@ int main()
     {
         SetTextureFilter(gTetrisLogo, TEXTURE_FILTER_BILINEAR);
     }
-    gTetrisFont = LoadFontEx("assets/Tetris.ttf", 48, nullptr, 0);
+    std::array<int, 224> codepoints{};
+    for (int i = 0; i < 224; ++i)
+    {
+        codepoints[i] = 32 + i;
+    }
+    gTetrisFont = LoadFontEx("assets/Tetris.ttf", 48, codepoints.data(), static_cast<int>(codepoints.size()));
     if (gTetrisFont.texture.id != 0)
     {
         SetTextureFilter(gTetrisFont.texture, TEXTURE_FILTER_POINT);
