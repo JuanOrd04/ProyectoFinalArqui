@@ -172,6 +172,7 @@ namespace
         {
             DrawLabel("TETRIS", static_cast<float>(panelX), 78.0f, 34.0f, RAYWHITE);
         }
+
         DrawRectangle(panelX, 150, 224, 2, Color{ 49, 61, 82, 255 });
 
         DrawLabel("PUNTAJE ACTUAL", static_cast<float>(panelX), 176.0f, 18.0f, Color{ 139, 157, 183, 255 });
@@ -375,8 +376,14 @@ namespace
     {
         DrawCenteredLabel("CREDITOS", 320.0f, 77.0f, 42.0f, RAYWHITE);
         DrawCenteredLabel("TETRIS", 320.0f, 180.0f, 28.0f, RAYWHITE);
-        DrawCenteredLabel("Logica del juego: Ensamblador MASM x86", 320.0f,
-            260.0f, 19.0f, RAYWHITE);
+        DrawCenteredLabel
+        (
+            "Logica del juego: Ensamblador MASM x86",
+            320.0f,
+            260.0f,
+            19.0f,
+            RAYWHITE
+        );
         DrawCenteredLabel("Interfaz grafica: C++ y Raylib", 320.0f, 305.0f, 19.0f, RAYWHITE);
         DrawBackButton();
     }
@@ -384,7 +391,8 @@ namespace
 
 int main()
 {
-    InitWindow(
+    InitWindow
+    (
         static_cast<int>(kWindowWidth * kUiScale),
         static_cast<int>(kWindowHeight * kUiScale),
         "Tetris"

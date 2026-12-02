@@ -3,42 +3,42 @@
 option casemap:none
 .stack 4096
 
-BOARD_W       EQU 10
-BOARD_H       EQU 20
-BOARD_CELLS   EQU BOARD_W * BOARD_H
-MATRIX_CELLS  EQU 16
+BOARD_W EQU 10
+BOARD_H EQU 20
+BOARD_CELLS EQU BOARD_W * BOARD_H
+MATRIX_CELLS EQU 16
 
 .data
-; Tablero fijo: 0 = vacío; 1..7 = color/tipo de tetrominó.
-boardData       BYTE BOARD_CELLS DUP(0)
-activeMatrix    BYTE MATRIX_CELLS DUP(0)
-matrixBackup   BYTE MATRIX_CELLS DUP(0)
-matrixRotated  BYTE MATRIX_CELLS DUP(0)
-pieceX          SDWORD 3
-pieceY          SDWORD 0
-pieceColor      DWORD 0
-nextPieceIndex  DWORD 0
-scoreValue      DWORD 0
-gameOverValue   DWORD 0
-rngState        DWORD 1
-candidateX      SDWORD 0
-candidateY      SDWORD 0
-rowIndex        DWORD 0
-columnIndex     DWORD 0
-lineIndex       DWORD 0
-sourceRow       DWORD 0
-destRow         DWORD 0
+; Tablero fijo: 0 = vacío, 1..7 = color/tipo de tetrominó.
+boardData BYTE BOARD_CELLS DUP(0)
+activeMatrix BYTE MATRIX_CELLS DUP(0)
+matrixBackup BYTE MATRIX_CELLS DUP(0)
+matrixRotated BYTE MATRIX_CELLS DUP(0)
+pieceX SDWORD 3
+pieceY SDWORD 0
+pieceColor DWORD 0
+nextPieceIndex DWORD 0
+scoreValue DWORD 0
+gameOverValue DWORD 0
+rngState DWORD 1
+candidateX SDWORD 0
+candidateY SDWORD 0
+rowIndex DWORD 0
+columnIndex DWORD 0
+lineIndex DWORD 0
+sourceRow DWORD 0
+destRow DWORD 0
 
 ; Siete matrices 4x4. Cada celda se guarda por filas como byte 0/1.
-shapeI       BYTE 0,0,0,0, 1,1,1,1, 0,0,0,0, 0,0,0,0
-shapeO       BYTE 0,0,0,0, 0,1,1,0, 0,1,1,0, 0,0,0,0
-shapeT       BYTE 0,0,0,0, 1,1,1,0, 0,1,0,0, 0,0,0,0
-shapeS       BYTE 0,0,0,0, 0,1,1,0, 1,1,0,0, 0,0,0,0
-shapeZ       BYTE 0,0,0,0, 1,1,0,0, 0,1,1,0, 0,0,0,0
-shapeJ       BYTE 0,0,0,0, 1,0,0,0, 1,1,1,0, 0,0,0,0
-shapeL       BYTE 0,0,0,0, 0,0,1,0, 1,1,1,0, 0,0,0,0
-shapePointers DWORD OFFSET shapeI, OFFSET shapeO, OFFSET shapeT
-              DWORD OFFSET shapeS, OFFSET shapeZ, OFFSET shapeJ, OFFSET shapeL
+shapeI BYTE 0,0,0,0, 1,1,1,1, 0,0,0,0, 0,0,0,0
+shapeO BYTE 0,0,0,0, 0,1,1,0, 0,1,1,0, 0,0,0,0
+shapeT BYTE 0,0,0,0, 1,1,1,0, 0,1,0,0, 0,0,0,0
+shapeS BYTE 0,0,0,0, 0,1,1,0, 1,1,0,0, 0,0,0,0
+shapeZ BYTE 0,0,0,0, 1,1,0,0, 0,1,1,0, 0,0,0,0
+shapeJ BYTE 0,0,0,0, 1,0,0,0, 1,1,1,0, 0,0,0,0
+shapeL BYTE 0,0,0,0, 0,0,1,0, 1,1,1,0, 0,0,0,0
+shapePointers DWORD OFFSET shapeI, OFFSET shapeO, OFFSET shapeT, OFFSET shapeS
+              DWORD OFFSET shapeZ, OFFSET shapeJ, OFFSET shapeL
 
 .code
 
@@ -54,7 +54,7 @@ PUBLIC Tetris_GetScore
 PUBLIC Tetris_IsGameOver
 
 ; Comprueba la pieza activa en la posición [x,y] recibida por la pila.
-; Retorna EAX=1 si cabe; EAX=0 si toca un borde o una celda fija.
+; Retorna EAX=1 si cabe, EAX=0 si toca un borde o una celda fija.
 CanPlaceAt PROC
     push ebp
     mov  ebp, esp
@@ -353,7 +353,7 @@ TMR_No:
     ret
 Tetris_MoveRight ENDP
 
-; int Tetris_SoftDrop(void): intenta bajar una celda; fija al encontrar obstáculo.
+; int Tetris_SoftDrop(void): intenta bajar una celda, fija al encontrar obstáculo.
 Tetris_SoftDrop PROC
     cmp  gameOverValue, 0
     jne  TSD_No
@@ -488,7 +488,7 @@ TCB_Done:
 Tetris_CopyBoard ENDP
 
 ; void Tetris_CopyNextPiece(uint8_t* out16): copia la próxima forma como
-; matriz 4x4; los bloques llevan el color 1..7 y las celdas vacías valen 0.
+; matriz 4x4, los bloques llevan el color 1..7 y las celdas vacías valen 0.
 Tetris_CopyNextPiece PROC
     push ebp
     mov  ebp, esp
